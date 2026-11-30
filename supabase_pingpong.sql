@@ -132,3 +132,20 @@ END $$;
 REVOKE ALL ON tt_admin FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION tt_verify_admin(TEXT)  TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION tt_set_admin_code(TEXT, TEXT) TO anon, authenticated;
+
+-- ---- 2026-11 additions: match referee + standalone table donors --------
+ALTER TABLE tt_matches ADD COLUMN IF NOT EXISTS referee TEXT;
+
+CREATE TABLE IF NOT EXISTS tt_tables (
+  id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  owner_name TEXT NOT NULL,
+  phone      TEXT,
+  status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','matched','collected','arrived','returned')),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE tt_tables ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "public read tt_tables" ON tt_tables;
+CREATE POLICY "public read tt_tables" ON tt_tables FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public write tt_tables" ON tt_tables;
+CREATE POLICY "public write tt_tables" ON tt_tables FOR ALL USING (true) WITH CHECK (true);
+GRANT SELECT, INSERT, UPDATE, DELETE ON tt_tables TO anon, authenticated;

@@ -57,6 +57,7 @@ export interface TTMatch {
   next_match_id?: string | null;
   next_slot?: number | null;
   status: 'pending' | 'done';
+  referee?: string | null;
 }
 
 // ---- Helpers --------------------------------------------------------

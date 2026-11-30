@@ -27,17 +27,23 @@ export default function PPAdmin() {
   const [edit, setEdit] = useState<TTParticipant | null>(null);
   const [suggested, setSuggested] = useState<Omit<TTCategory, 'id'>[] | null>(null);
   const [pFilter, setPFilter] = useState<string>(''); // '', 'male', 'female', 'table', or category id
+  const [pSearch, setPSearch] = useState('');
+  const [pSort, setPSort] = useState<{ key: string; dir: number }>({ key: '', dir: 1 });
   const [addForm, setAddForm] = useState<{ full_name: string; gender: string; age: string; phone: string; has_table: boolean } | null>(null);
+  const [ttTables, setTtTables] = useState<any[]>([]);
+  const [newTable, setNewTable] = useState<{ owner_name: string; phone: string } | null>(null);
 
   async function loadAll() {
-    const [{ data: s }, { data: p }, { data: c }] = await Promise.all([
+    const [{ data: s }, { data: p }, { data: c }, { data: tb }] = await Promise.all([
       supabase.from('tt_settings').select('*').eq('id', 1).single(),
       supabase.from('tt_participants').select('*').order('created_at'),
       supabase.from('tt_categories').select('*').order('sort'),
+      supabase.from('tt_tables').select('*').order('created_at'),
     ]);
     setSettings(s as TTSettings);
     setParticipants((p || []) as TTParticipant[]);
     setCategories((c || []) as TTCategory[]);
+    setTtTables(tb || []);
   }
   useEffect(() => { if (authed) loadAll(); }, [authed]);
 
@@ -94,6 +100,16 @@ export default function PPAdmin() {
     if (error) { alert(error.message); return; }
     setAddForm(null); loadAll();
   }
+  async function addTable() {
+    if (!newTable) return;
+    const name = newTable.owner_name.trim();
+    if (!name) { alert('נא למלא שם'); return; }
+    const { error } = await supabase.from('tt_tables').insert({ owner_name: name, phone: newTable.phone.trim() || null, status: 'pending' });
+    if (error) { alert(error.message); return; }
+    setNewTable(null); loadAll();
+  }
+  async function patchTable(id: string, fields: any) { await supabase.from('tt_tables').update(fields).eq('id', id); loadAll(); }
+  async function delTable(id: string) { if (!confirm('למחוק את תורם השולחן?')) return; await supabase.from('tt_tables').delete().eq('id', id); loadAll(); }
   async function saveEdit() {
     if (!edit) return;
     await supabase.from('tt_participants').update({
@@ -182,16 +198,36 @@ export default function PPAdmin() {
             color: pFilter === key ? PP.orange : PP.text, borderRadius: 999,
             padding: '6px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
           });
-          const shown = participants.filter(p =>
-            !pFilter ? true
-            : pFilter === 'male' ? p.gender === 'male'
-            : pFilter === 'female' ? p.gender === 'female'
-            : pFilter === 'table' ? p.has_table
-            : p.category_id === pFilter);
+          const q = pSearch.trim().toLowerCase();
+          const sortVal = (p: TTParticipant): any =>
+            pSort.key === 'full_name' ? p.full_name
+            : pSort.key === 'gender' ? p.gender
+            : pSort.key === 'age' ? p.age
+            : pSort.key === 'phone' ? (p.phone || '')
+            : pSort.key === 'has_table' ? (p.has_table ? 1 : 0)
+            : pSort.key === 'category' ? (catName(p.category_id))
+            : 0;
+          const shown = participants
+            .filter(p =>
+              (!pFilter ? true
+                : pFilter === 'male' ? p.gender === 'male'
+                : pFilter === 'female' ? p.gender === 'female'
+                : pFilter === 'table' ? p.has_table
+                : p.category_id === pFilter)
+              && (!q || p.full_name.toLowerCase().includes(q) || (p.phone || '').includes(q)))
+            .sort((a, b) => {
+              if (!pSort.key) return 0;
+              const va = sortVal(a), vb = sortVal(b);
+              const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'he');
+              return c * pSort.dir;
+            });
+          const sortBy = (key: string) => setPSort(s => ({ key, dir: s.key === key ? -s.dir : 1 }));
+          const arrow = (key: string) => pSort.key === key ? (pSort.dir === 1 ? ' ▲' : ' ▼') : '';
+          const hcol = [['שם', 'full_name'], ['מין', 'gender'], ['גיל', 'age'], ['טלפון', 'phone'], ['שולחן', 'has_table'], ['קטגוריה', 'category'], ['', '']] as const;
           return (
           <>
             {/* Filter bar — click a word to filter */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
               <span style={chip('', `הכל (${participants.length})`)} onClick={() => setPFilter('')}>הכל ({participants.length})</span>
               <span style={chip('male', '')} onClick={() => setPFilter('male')}>זכר ({males})</span>
               <span style={chip('female', '')} onClick={() => setPFilter('female')}>נקבה ({females})</span>
@@ -199,10 +235,11 @@ export default function PPAdmin() {
               {categories.map(c => <span key={c.id} style={chip(c.id, '')} onClick={() => setPFilter(c.id)}>{c.name}</span>)}
               <button onClick={() => setAddForm({ full_name: '', gender: 'male', age: '', phone: '', has_table: false })} style={{ ...btn(PP.green), marginRight: 'auto' }}>➕ הוספת משתתף</button>
             </div>
+            <input value={pSearch} onChange={e => setPSearch(e.target.value)} placeholder="🔍 חיפוש שם / טלפון" style={{ ...sel, width: '100%', boxSizing: 'border-box', padding: '9px 12px', marginBottom: 10 }} />
             <div style={{ ...ppCard, padding: 0, overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                 <thead><tr>
-                  {['שם', 'מין', 'גיל', 'טלפון', 'שולחן', 'קטגוריה', ''].map(h => <th key={h} style={th}>{h}</th>)}
+                  {hcol.map(([label, key]) => <th key={label} style={{ ...th, cursor: key ? 'pointer' : 'default', userSelect: 'none' }} onClick={() => key && sortBy(key)}>{label}{key && arrow(key)}</th>)}
                 </tr></thead>
                 <tbody>
                   {shown.map(p => (
@@ -282,31 +319,52 @@ export default function PPAdmin() {
         {tab === 'טורניר' && <PPTournamentAdmin />}
 
         {/* ---- Tables ---- */}
-        {tab === 'שולחנות' && (
-          <div style={{ ...ppCard, padding: 0, overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 520 }}>
-              <thead><tr>{['שם', 'טלפון', 'סטטוס שולחן'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
-              <tbody>
-                {participants.filter(p => p.has_table).map(p => (
-                  <tr key={p.id}>
-                    <td style={{ ...td, fontWeight: 700 }}>{p.full_name}</td>
-                    <td style={{ ...td, direction: 'ltr', textAlign: 'right', fontFamily: 'monospace' }}>{p.phone || '—'}</td>
-                    <td style={td}>
-                      <select style={sel} value={p.table_status || 'pending'} onChange={e => patch(p.id, { table_status: e.target.value as any })}>
-                        <option value="pending">טרם תואם</option>
-                        <option value="matched">תואם</option>
-                        <option value="collected">נאסף</option>
-                        <option value="arrived">הגיע לבית העם</option>
-                        <option value="returned">הוחזר</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-                {participants.filter(p => p.has_table).length === 0 && <tr><td colSpan={3} style={{ ...td, textAlign: 'center', color: PP.dim, padding: 30 }}>אף אחד עדיין לא סימן שיש לו שולחן 🏓</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {tab === 'שולחנות' && (() => {
+          const statusSel = (val: string, on: (v: string) => void) => (
+            <select style={sel} value={val || 'pending'} onChange={e => on(e.target.value)}>
+              <option value="pending">טרם תואם</option>
+              <option value="matched">תואם</option>
+              <option value="collected">נאסף</option>
+              <option value="arrived">הגיע לבית העם</option>
+              <option value="returned">הוחזר</option>
+            </select>
+          );
+          const total = participants.filter(p => p.has_table).length + ttTables.length;
+          return (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: PP.green }}>🏓 סה"כ שולחנות: {total}</span>
+              <button onClick={() => setNewTable({ owner_name: '', phone: '' })} style={{ ...btn(PP.green), marginRight: 'auto' }}>➕ הוסף תורם שולחן</button>
+            </div>
+            <div style={{ ...ppCard, padding: 0, overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 540 }}>
+                <thead><tr>{['שם', 'טלפון', 'מקור', 'סטטוס שולחן', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {participants.filter(p => p.has_table).map(p => (
+                    <tr key={p.id}>
+                      <td style={{ ...td, fontWeight: 700 }}>{p.full_name}</td>
+                      <td style={{ ...td, direction: 'ltr', textAlign: 'right', fontFamily: 'monospace' }}>{p.phone || '—'}</td>
+                      <td style={{ ...td, color: PP.dim, fontSize: 12 }}>משתתף</td>
+                      <td style={td}>{statusSel(p.table_status || 'pending', v => patch(p.id, { table_status: v as any }))}</td>
+                      <td style={td}></td>
+                    </tr>
+                  ))}
+                  {ttTables.map(t => (
+                    <tr key={t.id}>
+                      <td style={{ ...td, fontWeight: 700 }}>{t.owner_name}</td>
+                      <td style={{ ...td, direction: 'ltr', textAlign: 'right', fontFamily: 'monospace' }}>{t.phone || '—'}</td>
+                      <td style={{ ...td, color: '#a855f7', fontSize: 12 }}>תורם</td>
+                      <td style={td}>{statusSel(t.status || 'pending', v => patchTable(t.id, { status: v }))}</td>
+                      <td style={td}><button onClick={() => delTable(t.id)} style={btn('#7f1d1d')}>🗑️</button></td>
+                    </tr>
+                  ))}
+                  {total === 0 && <tr><td colSpan={5} style={{ ...td, textAlign: 'center', color: PP.dim, padding: 30 }}>אין שולחנות עדיין 🏓</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </>
+          );
+        })()}
 
         {/* ---- Settings ---- */}
         {tab === 'הגדרות' && settings && (
@@ -414,6 +472,26 @@ export default function PPAdmin() {
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={addParticipant} style={{ ...btn(PP.green), flex: 1, padding: '12px' }}>הוספה</button>
               <button onClick={() => setAddForm(null)} style={{ ...btn('rgba(255,255,255,0.1)'), flex: 1, padding: '12px' }}>ביטול</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---- Add table donor modal ---- */}
+      {newTable && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: 16, overflowY: 'auto', zIndex: 50, direction: 'rtl' }}>
+          <div style={{ ...ppCard, width: '100%', maxWidth: 420, marginTop: 40 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <b style={{ fontSize: 17 }}>➕ תורם שולחן</b>
+              <button onClick={() => setNewTable(null)} style={{ background: 'none', border: 'none', color: PP.dim, cursor: 'pointer', fontSize: 20 }}>✕</button>
+            </div>
+            <label style={ppLabel}>שם התורם</label>
+            <input style={ppInput} value={newTable.owner_name} onChange={e => setNewTable({ ...newTable, owner_name: e.target.value })} />
+            <label style={ppLabel}>טלפון (לא חובה)</label>
+            <input style={ppInput} value={newTable.phone} onChange={e => setNewTable({ ...newTable, phone: e.target.value })} />
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={addTable} style={{ ...btn(PP.green), flex: 1, padding: '12px' }}>הוספה</button>
+              <button onClick={() => setNewTable(null)} style={{ ...btn('rgba(255,255,255,0.1)'), flex: 1, padding: '12px' }}>ביטול</button>
             </div>
           </div>
         </div>

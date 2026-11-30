@@ -172,6 +172,15 @@ async function buildBracketFromSeeds(categoryId: string, seeds: TTParticipant[])
     nextRoundIds = ids;
   }
 
+  // 3rd/4th place match: the two semi-final losers play. Its players are
+  // filled by recordResult when the semis finish. Only when there are semis.
+  if (size >= 4) {
+    await supabase.from('tt_matches').insert({
+      category_id: categoryId, stage: 'third', group_id: null,
+      round: roundsCount, slot: 0, next_match_id: null, next_slot: null, status: 'pending',
+    });
+  }
+
   // Fill first round players from seeded slots.
   const first = roundIds[0];
   for (let i = 0; i < first.length; i++) {
@@ -194,6 +203,12 @@ export async function recordResult(match: TTMatch, winnerId: string, score: stri
     const field = match.next_slot === 1 ? 'player1_id' : 'player2_id';
     await supabase.from('tt_matches').update({ [field]: winnerId }).eq('id', match.next_match_id);
   }
+  // Semi-final loser → the 3rd-place match.
+  if (match.stage === 'semi' && match.player1_id && match.player2_id) {
+    const loser = winnerId === match.player1_id ? match.player2_id : match.player1_id;
+    const { data: third } = await supabase.from('tt_matches').select('id').eq('category_id', match.category_id).eq('stage', 'third').maybeSingle();
+    if (third) await supabase.from('tt_matches').update({ [match.slot === 0 ? 'player1_id' : 'player2_id']: loser }).eq('id', third.id);
+  }
   // Champion: a finished final.
   if (!silent && match.stage === 'final') {
     await supabase.from('tt_participants').update({ status: 'champion' }).eq('id', winnerId);
@@ -209,5 +224,46 @@ export async function clearResult(match: TTMatch) {
     // only clear if the next slot still holds this winner
     const { data: nm } = await supabase.from('tt_matches').select('*').eq('id', match.next_match_id).single();
     if (nm && nm[field] === match.winner_id) await supabase.from('tt_matches').update({ [field]: null }).eq('id', match.next_match_id);
+  }
+  // Undoing a semi-final clears the loser it had sent to the 3rd-place match.
+  if (match.stage === 'semi') {
+    const { data: third } = await supabase.from('tt_matches').select('id').eq('category_id', match.category_id).eq('stage', 'third').maybeSingle();
+    if (third) await supabase.from('tt_matches').update({ [match.slot === 0 ? 'player1_id' : 'player2_id']: null }).eq('id', third.id);
+  }
+}
+
+// Incrementally sync groups with participant changes WITHOUT reshuffling:
+// add newcomers (no group) into the smallest group and create only their new
+// matches; drop matches whose player was removed.
+export async function syncGroups(categoryId: string, participants: TTParticipant[]) {
+  const { data: groupsData } = await supabase.from('tt_groups').select('*').eq('category_id', categoryId).order('sort');
+  const groups = (groupsData || []) as TTGroup[];
+  if (groups.length === 0) throw new Error('אין בתים בקטגוריה — צרו בתים קודם');
+
+  // Remove matches that reference a removed participant (a null player slot).
+  const { data: gmatches } = await supabase.from('tt_matches').select('*').eq('category_id', categoryId).eq('stage', 'group');
+  for (const m of (gmatches || []) as TTMatch[]) {
+    if (!m.player1_id || !m.player2_id) await supabase.from('tt_matches').delete().eq('id', m.id);
+  }
+
+  const inCat = participants.filter(p => p.category_id === categoryId);
+  const members = inCat.filter(p => p.group_id); // already placed
+  const newcomers = inCat.filter(p => !p.group_id);
+
+  for (const p of newcomers) {
+    // choose the smallest group right now
+    const counts = groups.map(g => ({ g, n: members.filter(m => m.group_id === g.id).length }));
+    counts.sort((a, b) => a.n - b.n);
+    const target = counts[0].g;
+    await supabase.from('tt_participants').update({ group_id: target.id, status: 'active' }).eq('id', p.id);
+    const existing = members.filter(m => m.group_id === target.id);
+    const { data: cur } = await supabase.from('tt_matches').select('slot').eq('group_id', target.id);
+    let slot = (cur || []).reduce((mx, r: any) => Math.max(mx, r.slot + 1), 0);
+    const rows = existing.map(opp => ({
+      category_id: categoryId, stage: 'group', group_id: target.id, slot: slot++,
+      player1_id: p.id, player2_id: opp.id, status: 'pending',
+    }));
+    if (rows.length) await supabase.from('tt_matches').insert(rows);
+    members.push({ ...p, group_id: target.id } as TTParticipant);
   }
 }

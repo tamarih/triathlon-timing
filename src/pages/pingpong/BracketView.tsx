@@ -5,9 +5,10 @@ interface Props {
   matches: TTMatch[];                 // knockout matches only (stage != group)
   byId: Record<string, TTParticipant>;
   onPick?: (m: TTMatch, winnerId: string) => void; // editable when provided
+  onReferee?: (m: TTMatch, name: string) => void;  // admin: set a match referee
 }
 
-export default function BracketView({ matches, byId, onPick }: Props) {
+export default function BracketView({ matches, byId, onPick, onReferee }: Props) {
   const ko = matches.filter(m => m.stage !== 'group');
   if (ko.length === 0) return null;
   const rounds = [...new Set(ko.map(m => m.round))].sort((a, b) => a - b);
@@ -49,6 +50,9 @@ export default function BracketView({ matches, byId, onPick }: Props) {
                     {row(m.player1_id, 1)}
                     {row(m.player2_id, 2)}
                     {m.score && m.score !== 'bye' && <div style={{ textAlign: 'center', fontSize: 11, color: PP.dim, padding: '2px 0', background: '#0a1120' }}>{m.score}</div>}
+                    {onReferee
+                      ? <input defaultValue={m.referee || ''} onBlur={e => { if ((e.target.value || '') !== (m.referee || '')) onReferee(m, e.target.value.trim()); }} placeholder="⚖️ שופט" style={{ width: '100%', boxSizing: 'border-box', background: '#0a1120', color: PP.dim, border: 'none', borderTop: `1px solid ${PP.line}`, padding: '4px 8px', fontSize: 10, fontFamily: 'system-ui' }} />
+                      : (m.referee && <div style={{ textAlign: 'center', fontSize: 10, color: PP.dim, padding: '2px 0', background: '#0a1120' }}>⚖️ {m.referee}</div>)}
                   </div>
                 );
               })}

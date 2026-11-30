@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { genderHe, type TTCategory, type TTParticipant, type TTGroup, type TTMatch } from '../../lib/pingpong';
-import { generateGroups, generateKnockout, generateDirectKnockout, recordResult, clearResult, computeStandings } from '../../lib/ppEngine';
+import { generateGroups, generateKnockout, generateDirectKnockout, syncGroups, recordResult, clearResult, computeStandings } from '../../lib/ppEngine';
 import { PP, ppCard } from './theme';
 import BracketView from './BracketView';
 
@@ -55,6 +55,13 @@ export default function PPTournamentAdmin() {
     if ((catGroups.length || koMatches.length) && !confirm('פעולה זו תמחק בתים/משחקים קיימים בקטגוריה ותיצור טבלת נוקאאוט ישירה מכל המשתתפים. להמשיך?')) return;
     await run(() => generateDirectKnockout(sel, catParts));
   }
+  async function doSync() {
+    await run(() => syncGroups(sel, parts));
+  }
+  async function setReferee(m: TTMatch, name: string) {
+    await supabase.from('tt_matches').update({ referee: name || null }).eq('id', m.id);
+    setMatches(ms => ms.map(x => x.id === m.id ? { ...x, referee: name || null } : x));
+  }
   async function pick(m: TTMatch, winnerId: string, withScore: boolean) {
     if (m.status === 'done' && m.winner_id !== winnerId && !confirm('שינוי תוצאה עשוי להשפיע על המשך הטורניר. להמשיך?')) return;
     let score: string | null = m.score || null;
@@ -102,7 +109,10 @@ export default function PPTournamentAdmin() {
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
             <span style={{ fontSize: 13 }}>גודל בית:</span>
             <input style={sizeInput} type="number" min={2} max={8} value={groupSize} onChange={e => setGroupSize(e.target.value)} />
-            <button onClick={doGroups} disabled={busy} style={btn('linear-gradient(135deg,#ff7a18,#d6002a)')}>🏗️ {catGroups.length ? 'צור בתים מחדש' : 'צור בתים'}</button>
+            <button onClick={doGroups} disabled={busy} style={btn('linear-gradient(135deg,#ff7a18,#d6002a)')}>🏗️ {catGroups.length ? 'צור בתים מחדש (ערבוב)' : 'צור בתים'}</button>
+            {catGroups.length > 0 && (
+              <button onClick={doSync} disabled={busy} style={btn(PP.blue)} title="מוסיף/מסיר רק את מי שהשתנה, בלי לערבב את הבתים הקיימים">🔄 עדכן בתים לפי שינויים</button>
+            )}
             {catGroups.length > 0 && <>
               <span style={{ width: 1, height: 20, background: PP.line }} />
               <span style={{ fontSize: 13 }}>עולים מכל בית:</span>
@@ -144,8 +154,8 @@ export default function PPTournamentAdmin() {
                       </tbody>
                     </table>
                     {/* matches */}
-                    <div style={{ display: 'grid', gap: 6 }}>
-                      {gm.map(m => <MatchRow key={m.id} m={m} byId={byId} onPick={pick} onUndo={undo} />)}
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {gm.map(m => <MatchRow key={m.id} m={m} byId={byId} onPick={pick} onUndo={undo} onReferee={setReferee} />)}
                     </div>
                   </div>
                 );
@@ -157,7 +167,7 @@ export default function PPTournamentAdmin() {
           {koMatches.length > 0 && (
             <div style={ppCard}>
               <div style={{ fontWeight: 900, color: PP.orange, marginBottom: 10 }}>🏆 שלב ההכרעה</div>
-              <BracketView matches={koMatches} byId={byId} onPick={(m, w) => pick(m, w, true)} />
+              <BracketView matches={koMatches} byId={byId} onPick={(m, w) => pick(m, w, true)} onReferee={setReferee} />
               <div style={{ fontSize: 12, color: PP.dim, marginTop: 8 }}>לחיצה על שם שחקן קובעת אותו כמנצח (ומקדמת אותו אוטומטית לשלב הבא).</div>
             </div>
           )}
@@ -175,7 +185,7 @@ export default function PPTournamentAdmin() {
   );
 }
 
-function MatchRow({ m, byId, onPick, onUndo }: { m: TTMatch; byId: Record<string, TTParticipant>; onPick: (m: TTMatch, w: string, s: boolean) => void; onUndo: (m: TTMatch) => void }) {
+function MatchRow({ m, byId, onPick, onUndo, onReferee }: { m: TTMatch; byId: Record<string, TTParticipant>; onPick: (m: TTMatch, w: string, s: boolean) => void; onUndo: (m: TTMatch) => void; onReferee: (m: TTMatch, name: string) => void }) {
   const name = (id?: string | null) => (id && byId[id]?.full_name) || '—';
   const done = m.status === 'done';
   const chip = (pid?: string | null): React.CSSProperties => ({
@@ -186,12 +196,16 @@ function MatchRow({ m, byId, onPick, onUndo }: { m: TTMatch; byId: Record<string
     border: `1px solid ${PP.line}`,
   });
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <div onClick={() => m.player1_id && onPick(m, m.player1_id, true)} style={chip(m.player1_id)}>{name(m.player1_id)}</div>
-      <span style={{ fontSize: 11, color: PP.dim }}>🆚</span>
-      <div onClick={() => m.player2_id && onPick(m, m.player2_id, true)} style={chip(m.player2_id)}>{name(m.player2_id)}</div>
-      {done ? <button onClick={() => onUndo(m)} title="בטל תוצאה" style={{ ...btn('rgba(255,255,255,0.08)'), padding: '6px 8px' }}>↺</button>
-        : <span style={{ width: 30, textAlign: 'center', fontSize: 11, color: PP.dim }}>{m.score && m.score !== 'bye' ? m.score : ''}</span>}
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div onClick={() => m.player1_id && onPick(m, m.player1_id, true)} style={chip(m.player1_id)}>{name(m.player1_id)}</div>
+        <span style={{ fontSize: 11, color: PP.dim }}>🆚</span>
+        <div onClick={() => m.player2_id && onPick(m, m.player2_id, true)} style={chip(m.player2_id)}>{name(m.player2_id)}</div>
+        {done ? <button onClick={() => onUndo(m)} title="בטל תוצאה" style={{ ...btn('rgba(255,255,255,0.08)'), padding: '6px 8px' }}>↺</button>
+          : <span style={{ width: 30, textAlign: 'center', fontSize: 11, color: PP.dim }}>{m.score && m.score !== 'bye' ? m.score : ''}</span>}
+      </div>
+      <input defaultValue={m.referee || ''} onBlur={e => { if ((e.target.value || '') !== (m.referee || '')) onReferee(m, e.target.value.trim()); }}
+        placeholder="⚖️ שופט (אופציונלי)" style={{ width: '100%', boxSizing: 'border-box', marginTop: 4, background: '#0a1120', color: PP.dim, border: `1px solid ${PP.line}`, borderRadius: 7, padding: '5px 9px', fontSize: 11, fontFamily: 'system-ui' }} />
     </div>
   );
 }
