@@ -34,17 +34,17 @@ export default function NavRegister() {
       <div style={ppPage}>
         <div style={{ ...ppWrap, textAlign: 'center', paddingTop: 60 }}>
           <div style={{ fontSize: 68 }}>🎉</div>
-          <h1 style={{ fontSize: 26, fontWeight: 900, margin: '10px 0' }}>נרשמתם בהצלחה למשימתון!</h1>
+          <h1 style={{ fontSize: 26, fontWeight: 900, margin: '10px 0' }}>נרשמתם בהצלחה!</h1>
           <p style={{ fontSize: 17, color: PP.dim }}>נתראה בשטח 🧭</p>
           {wa && (
             <div style={{ ...ppCard, marginTop: 18, textAlign: 'right', borderColor: 'rgba(22,163,74,0.5)' }}>
               <div style={{ fontWeight: 800, marginBottom: 6 }}>חשוב — הצטרפו לקבוצת הווטסאפ 💬</div>
-              <div style={{ color: PP.dim, fontSize: 14, marginBottom: 10 }}>שם נפרסם עדכונים, נקודות ציון ורמזים במהלך המשימתון.</div>
+              <div style={{ color: PP.dim, fontSize: 14, marginBottom: 10 }}>שם נפרסם עדכונים, נקודות ציון ורמזים במהלך הניווט.</div>
               <a href={wa} target="_blank" rel="noopener noreferrer" style={ppBtn('#1faf54')}>💬 להצטרפות לקבוצה</a>
             </div>
           )}
           <div style={{ marginTop: 20 }}>
-            <Link to="/nav" style={ppBtn(`linear-gradient(135deg,${NAV.lime},${NAV.green})`)}>חזרה לדף המשימתון</Link>
+            <Link to="/nav" style={ppBtn(`linear-gradient(135deg,${NAV.lime},${NAV.green})`)}>חזרה לדף הניווט</Link>
           </div>
         </div>
       </div>
@@ -55,7 +55,7 @@ export default function NavRegister() {
     <div style={ppPage}>
       <div style={ppWrap}>
         <button onClick={() => navigate('/nav')} style={{ background: 'none', border: 'none', color: PP.dim, cursor: 'pointer', fontSize: 14, padding: '8px 0' }}>← חזרה</button>
-        <h1 style={{ fontSize: 26, fontWeight: 900, margin: '4px 0 18px' }}>🧭 הרשמה למשימתון</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 900, margin: '4px 0 18px' }}>🧭 הרשמה לניווט משפחות</h1>
         <form onSubmit={submit} style={ppCard}>
           <label style={ppLabel}>שם המשפחה *</label>
           <input style={ppInput} value={f.family_name} onChange={e => setF({ ...f, family_name: e.target.value })} placeholder="לדוגמה: משפחת כהן" />

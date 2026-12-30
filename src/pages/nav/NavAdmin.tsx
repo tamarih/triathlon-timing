@@ -81,7 +81,7 @@ export default function NavAdmin() {
     <div style={ppPage}>
       <div style={{ ...ppWrap, maxWidth: 940 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 }}>
-          <h1 style={{ fontSize: 22, fontWeight: 900 }}>🧭 ניהול משימתון ניווט</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 900 }}>🧭 ניהול ניווט משפחות</h1>
           <button onClick={() => { setAdmin(false); setAuthed(false); }} style={btn('rgba(255,255,255,0.1)')}>יציאה</button>
         </div>
         <div style={{ display: 'flex', gap: 8, margin: '14px 0 16px' }}>

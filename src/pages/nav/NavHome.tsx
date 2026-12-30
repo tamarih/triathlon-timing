@@ -12,8 +12,8 @@ export default function NavHome() {
     supabase.from('nav_families').select('id', { count: 'exact', head: true }).then(({ count }) => setCount(count || 0));
   }, []);
 
-  const title = s?.title || 'משימתון ניווט משפחות';
-  const intro = s?.intro || 'יוצאים למשימתון ניווט משפחתי! מגלים נקודות ציון, פותרים חידות ומבצעים משימות ברחבי המושבה — ואוספים נקודות. 🧭';
+  const title = s?.title || 'ניווט משפחות';
+  const intro = s?.intro || 'יוצאים לניווט משפחתי! מגלים נקודות ציון, פותרים חידות ומבצעים משימות ברחבי המושבה — ואוספים נקודות. 🧭';
   const location = s?.location || 'יקנעם מושבה';
   const wa = s?.whatsapp_link || '';
   const regOpen = s?.registration_open !== false;
@@ -34,7 +34,7 @@ export default function NavHome() {
 
         <div style={{ margin: '22px 0 12px' }}>
           {regOpen
-            ? <Link to="/nav/register" style={ppBtn(`linear-gradient(135deg,${NAV.lime},${NAV.green})`)}>🧭 הרשמה למשימתון</Link>
+            ? <Link to="/nav/register" style={ppBtn(`linear-gradient(135deg,${NAV.lime},${NAV.green})`)}>🧭 הרשמה לניווט משפחות</Link>
             : <div style={{ ...ppBtn('#374151'), cursor: 'default', boxShadow: 'none' }}>ההרשמה סגורה</div>}
         </div>
 

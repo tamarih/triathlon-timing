@@ -44,8 +44,8 @@ export default function ChooseApp() {
         <Link to="/nav" style={{ ...S.card, background: 'linear-gradient(160deg,#65a30d,#16a34a)' }}>
           <div style={S.emoji}>🧭</div>
           <div style={S.cardTitle}>ניווט משפחות</div>
-          <div style={S.cardText}>משימתון משפחתי — נקודות ציון, חידות ומשימות. 🏆</div>
-          <div style={{ ...S.cta, color: '#16a34a' }}>להרשמה ולמשימתון ←</div>
+          <div style={S.cardText}>ניווט משפחתי — נקודות ציון, חידות ומשימות. 🏆</div>
+          <div style={{ ...S.cta, color: '#16a34a' }}>להרשמה ולניווט ←</div>
         </Link>
       </div>
       <div style={S.foot}>ועדת ספורט · יקנעם מושבה</div>

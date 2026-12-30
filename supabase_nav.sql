@@ -5,10 +5,10 @@
 
 CREATE TABLE IF NOT EXISTS nav_settings (
   id                INT PRIMARY KEY DEFAULT 1,
-  title             TEXT NOT NULL DEFAULT 'משימתון ניווט משפחות',
+  title             TEXT NOT NULL DEFAULT 'ניווט משפחות',
   event_date        DATE,
   location          TEXT NOT NULL DEFAULT 'יקנעם מושבה',
-  intro             TEXT NOT NULL DEFAULT 'יוצאים למשימתון ניווט משפחתי! מגלים נקודות ציון, פותרים חידות ומבצעים משימות ברחבי המושבה — ואוספים נקודות. 🧭',
+  intro             TEXT NOT NULL DEFAULT 'יוצאים לניווט משפחתי! מגלים נקודות ציון, פותרים חידות ומבצעים משימות ברחבי המושבה — ואוספים נקודות. 🧭',
   whatsapp_link     TEXT NOT NULL DEFAULT 'https://chat.whatsapp.com/L89qA8nje075swn7Nofz9K',
   registration_open BOOLEAN NOT NULL DEFAULT true,
   updated_at        TIMESTAMPTZ DEFAULT NOW(),
