@@ -34,16 +34,19 @@ export default function PPAdmin() {
   const [newTable, setNewTable] = useState<{ owner_name: string; phone: string } | null>(null);
 
   async function loadAll() {
-    const [{ data: s }, { data: p }, { data: c }, { data: tb }] = await Promise.all([
+    const [{ data: s }, { data: p }, { data: c }] = await Promise.all([
       supabase.from('tt_settings').select('*').eq('id', 1).single(),
       supabase.from('tt_participants').select('*').order('created_at'),
       supabase.from('tt_categories').select('*').order('sort'),
-      supabase.from('tt_tables').select('*').order('created_at'),
     ]);
     setSettings(s as TTSettings);
     setParticipants((p || []) as TTParticipant[]);
     setCategories((c || []) as TTCategory[]);
-    setTtTables(tb || []);
+    // tt_tables is optional (added later) — don't let a missing table break the admin.
+    try {
+      const { data: tb } = await supabase.from('tt_tables').select('*').order('created_at');
+      setTtTables(tb || []);
+    } catch { setTtTables([]); }
   }
   useEffect(() => { if (authed) loadAll(); }, [authed]);
 
