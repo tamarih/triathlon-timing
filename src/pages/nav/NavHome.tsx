@@ -47,6 +47,10 @@ export default function NavHome() {
           <div style={{ fontSize: 13, color: PP.dim, fontWeight: 700 }}>משפחות נרשמו 🙌</div>
         </div>
 
+        <Link to="/nav/results" style={{ display: 'block', textAlign: 'center', color: NAV.green, textDecoration: 'none', fontSize: 14, fontWeight: 700, marginTop: 12 }}>
+          🏆 לטבלת הניקוד והמשפחה המובילה
+        </Link>
+
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, fontSize: 13 }}>
           <Link to="/" style={{ color: PP.dim, textDecoration: 'none' }}>← חזרה לבחירת אירוע</Link>
           <Link to="/nav/admin" style={{ color: PP.dim, textDecoration: 'none', opacity: 0.6 }}>כניסת מנהל</Link>

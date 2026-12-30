@@ -33,6 +33,7 @@ import PPTournament from './pages/pingpong/PPTournament';
 import NavHome from './pages/nav/NavHome';
 import NavRegister from './pages/nav/NavRegister';
 import NavAdmin from './pages/nav/NavAdmin';
+import NavResults from './pages/nav/NavResults';
 
 function ProtectedRoute({ children, role, roles }: { children: React.ReactNode; role?: 'admin' | 'volunteer'; roles?: string[] }) {
   const { user, appUser, loading } = useAuth();
@@ -58,6 +59,7 @@ function AppRoutes() {
       <Route path="/nav" element={<NavHome />} />
       <Route path="/nav/register" element={<NavRegister />} />
       <Route path="/nav/admin" element={<NavAdmin />} />
+      <Route path="/nav/results" element={<NavResults />} />
       <Route path="/volunteer" element={
         <ProtectedRoute role="volunteer"><TimingStation /></ProtectedRoute>
       } />

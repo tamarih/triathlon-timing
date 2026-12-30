@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { verifyAdmin, isAdmin, setAdmin } from '../../lib/pingpong';
-import { NAV, type NavSettings, type NavFamily, type NavPoint } from '../../lib/nav';
+import { NAV, type NavSettings, type NavFamily, type NavPoint, type NavScore } from '../../lib/nav';
 import { PP, ppPage, ppWrap, ppCard, ppInput, ppLabel } from '../pingpong/theme';
 import * as XLSX from 'xlsx';
 
 const btn = (bg: string): React.CSSProperties => ({ background: bg, color: 'white', border: 'none', borderRadius: 10, padding: '9px 14px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
 const th: React.CSSProperties = { textAlign: 'right', padding: '9px 10px', fontSize: 12, color: PP.dim, fontWeight: 700, whiteSpace: 'nowrap' };
 const td: React.CSSProperties = { padding: '8px 10px', fontSize: 13, borderTop: `1px solid ${PP.line}`, whiteSpace: 'nowrap' };
-const TABS = ['נרשמים', 'נקודות ניווט', 'הגדרות'] as const;
+const TABS = ['נרשמים', 'נקודות ניווט', 'ניקוד', 'הגדרות'] as const;
 
 export default function NavAdmin() {
   const navigate = useNavigate();
@@ -20,19 +20,34 @@ export default function NavAdmin() {
   const [settings, setSettings] = useState<NavSettings | null>(null);
   const [fams, setFams] = useState<NavFamily[]>([]);
   const [points, setPoints] = useState<NavPoint[]>([]);
+  const [scores, setScores] = useState<NavScore[]>([]);
   const [search, setSearch] = useState('');
+  const [selFam, setSelFam] = useState('');
 
   async function loadAll() {
-    const [{ data: s }, { data: f }, { data: pts }] = await Promise.all([
+    const [{ data: s }, { data: f }, { data: pts }, { data: sc }] = await Promise.all([
       supabase.from('nav_settings').select('*').eq('id', 1).single(),
       supabase.from('nav_families').select('*').order('created_at'),
       supabase.from('nav_points').select('*').order('sort'),
+      supabase.from('nav_scores').select('*'),
     ]);
     setSettings(s as NavSettings);
     setFams((f || []) as NavFamily[]);
     setPoints((pts || []) as NavPoint[]);
+    setScores((sc || []) as NavScore[]);
   }
   useEffect(() => { if (authed) loadAll(); }, [authed]);
+
+  async function toggleScore(familyId: string, point: NavPoint) {
+    const existing = scores.find(s => s.family_id === familyId && s.point_id === point.id);
+    if (existing) {
+      setScores(ss => ss.filter(s => s.id !== existing.id));
+      await supabase.from('nav_scores').delete().eq('id', existing.id);
+    } else {
+      const { data } = await supabase.from('nav_scores').insert({ family_id: familyId, point_id: point.id, points: point.points }).select().single();
+      if (data) setScores(ss => [...ss, data as NavScore]);
+    }
+  }
 
   async function addPoint() {
     await supabase.from('nav_points').insert({ name: '', hint: '', riddle: '', task: '', points: 10, sort: points.length });
@@ -154,16 +169,67 @@ export default function NavAdmin() {
                   </div>
                   <label style={ppLabel}>💡 רמז מילולי</label>
                   <textarea style={{ ...ppInput, minHeight: 50 }} defaultValue={p.hint || ''} placeholder="רמז שיעזור למצוא את הנקודה" onBlur={e => patchPoint(p.id, { hint: e.target.value })} />
-                  <label style={ppLabel}>🧩 חידה</label>
-                  <textarea style={{ ...ppInput, minHeight: 50 }} defaultValue={p.riddle || ''} placeholder="החידה שבנקודה" onBlur={e => patchPoint(p.id, { riddle: e.target.value })} />
-                  <label style={ppLabel}>🎯 משימה</label>
-                  <textarea style={{ ...ppInput, minHeight: 50, marginBottom: 0 }} defaultValue={p.task || ''} placeholder="המשימה שבנקודה (תרגיל ספורטיבי / שיר וכו')" onBlur={e => patchPoint(p.id, { task: e.target.value })} />
+                  <label style={ppLabel}>🎯 משימה 1</label>
+                  <textarea style={{ ...ppInput, minHeight: 50 }} defaultValue={p.task || ''} placeholder="משימה ראשונה (למשל תרגיל ספורטיבי)" onBlur={e => patchPoint(p.id, { task: e.target.value })} />
+                  <label style={ppLabel}>🎯 משימה 2 (לבחירה)</label>
+                  <textarea style={{ ...ppInput, minHeight: 50, marginBottom: 0 }} defaultValue={p.riddle || ''} placeholder="משימה שנייה (למשל שיר) — המשתתפ/ת יבחר/תבחר באחת" onBlur={e => patchPoint(p.id, { riddle: e.target.value })} />
                 </div>
               ))}
               {points.length === 0 && <div style={{ ...ppCard, textAlign: 'center', color: PP.dim, lineHeight: 1.7 }}><div style={{ fontSize: 32 }}>🧭</div>אין עדיין נקודות ניווט.<br />לחצי "➕ הוסף נקודת ניווט" כדי להתחיל.</div>}
             </div>
           </>
         )}
+
+        {tab === 'ניקוד' && (() => {
+          const pointVal: Record<string, number> = {};
+          for (const p of points) pointVal[p.id] = p.points;
+          const totalOf = (fid: string) => scores.filter(s => s.family_id === fid).reduce((sum, s) => sum + (pointVal[s.point_id] || 0), 0);
+          const doneCount = (fid: string) => scores.filter(s => s.family_id === fid).length;
+          const board = [...fams].map(f => ({ f, total: totalOf(f.id), done: doneCount(f.id) })).sort((a, b) => b.total - a.total);
+          const famDone = (fid: string, pid: string) => scores.some(s => s.family_id === fid && s.point_id === pid);
+          return (
+          <>
+            {/* Leaderboard */}
+            <div style={{ ...ppCard, marginBottom: 14 }}>
+              <div style={{ fontWeight: 900, color: NAV.green, marginBottom: 8 }}>🏆 טבלת דירוג</div>
+              {board.length === 0 && <div style={{ color: PP.dim, fontSize: 13 }}>אין משפחות עדיין.</div>}
+              {board.map((r, i) => (
+                <div key={r.f.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 8px', borderRadius: 10, marginBottom: 4, background: i === 0 && r.total > 0 ? 'rgba(22,163,74,0.18)' : 'transparent' }}>
+                  <span style={{ width: 26, textAlign: 'center', fontWeight: 900, color: i === 0 && r.total > 0 ? NAV.green : PP.dim }}>{i === 0 && r.total > 0 ? '🏆' : i + 1}</span>
+                  <span style={{ flex: 1, fontWeight: 700 }}>{r.f.family_name}</span>
+                  <span style={{ fontSize: 12, color: PP.dim }}>{r.done} נק'</span>
+                  <span style={{ fontWeight: 900, color: NAV.green, minWidth: 48, textAlign: 'left' }}>{r.total}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Per-family checklist */}
+            <div style={ppCard}>
+              <label style={ppLabel}>בחרי משפחה לסימון נקודות שסגרה</label>
+              <select style={ppInput} value={selFam} onChange={e => setSelFam(e.target.value)}>
+                <option value="">— בחרי משפחה —</option>
+                {fams.map(f => <option key={f.id} value={f.id}>{f.family_name} ({totalOf(f.id)} נק')</option>)}
+              </select>
+              {selFam && points.length === 0 && <div style={{ color: PP.dim, fontSize: 13 }}>אין נקודות ניווט עדיין — הוסיפי בלשונית "נקודות ניווט".</div>}
+              {selFam && (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {points.map((p, i) => {
+                    const on = famDone(selFam, p.id);
+                    return (
+                      <div key={p.id} onClick={() => toggleScore(selFam, p)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, cursor: 'pointer', border: `1.5px solid ${on ? NAV.green : PP.line}`, background: on ? 'rgba(22,163,74,0.18)' : '#0e1626' }}>
+                        <span style={{ fontSize: 18 }}>{on ? '✅' : '⬜'}</span>
+                        <span style={{ flex: 1, fontWeight: 700 }}>{i + 1}. {p.name || '(ללא שם)'}</span>
+                        <span style={{ fontSize: 12, color: PP.dim }}>{p.points} נק'</span>
+                      </div>
+                    );
+                  })}
+                  <div style={{ textAlign: 'center', fontWeight: 900, color: NAV.green, marginTop: 4 }}>סה"כ למשפחה: {totalOf(selFam)} נק'</div>
+                </div>
+              )}
+            </div>
+          </>
+          );
+        })()}
 
         {tab === 'הגדרות' && settings && (
           <div style={ppCard}>
