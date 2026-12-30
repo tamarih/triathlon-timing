@@ -38,6 +38,8 @@ export default function NavHome() {
             : <div style={{ ...ppBtn('#374151'), cursor: 'default', boxShadow: 'none' }}>ההרשמה סגורה</div>}
         </div>
 
+        <Link to="/nav/points" style={{ ...ppBtn('rgba(255,255,255,0.06)'), border: `1px solid ${PP.line}`, boxShadow: 'none', marginBottom: 12 }}>🧭 נקודות הניווט — רמזים ומשימות</Link>
+
         {wa && (
           <a href={wa} target="_blank" rel="noopener noreferrer" style={{ ...ppBtn('#1faf54'), boxShadow: 'none', marginBottom: 12 }}>💬 הצטרפו לקבוצת הווטסאפ</a>
         )}

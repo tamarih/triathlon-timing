@@ -34,6 +34,7 @@ import NavHome from './pages/nav/NavHome';
 import NavRegister from './pages/nav/NavRegister';
 import NavAdmin from './pages/nav/NavAdmin';
 import NavResults from './pages/nav/NavResults';
+import NavPoints from './pages/nav/NavPoints';
 
 function ProtectedRoute({ children, role, roles }: { children: React.ReactNode; role?: 'admin' | 'volunteer'; roles?: string[] }) {
   const { user, appUser, loading } = useAuth();
@@ -60,6 +61,7 @@ function AppRoutes() {
       <Route path="/nav/register" element={<NavRegister />} />
       <Route path="/nav/admin" element={<NavAdmin />} />
       <Route path="/nav/results" element={<NavResults />} />
+      <Route path="/nav/points" element={<NavPoints />} />
       <Route path="/volunteer" element={
         <ProtectedRoute role="volunteer"><TimingStation /></ProtectedRoute>
       } />
