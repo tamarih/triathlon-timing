@@ -41,6 +41,12 @@ export default function ChooseApp() {
           <div style={S.cardText}>מידע, הרשמה, ותוצאות האירוע.</div>
           <div style={{ ...S.cta, color: '#1d4ed8' }}>לאתר הטריאתלון ←</div>
         </Link>
+        <Link to="/nav" style={{ ...S.card, background: 'linear-gradient(160deg,#65a30d,#16a34a)' }}>
+          <div style={S.emoji}>🧭</div>
+          <div style={S.cardTitle}>ניווט משפחות</div>
+          <div style={S.cardText}>משימתון משפחתי — נקודות ציון, חידות ומשימות. 🏆</div>
+          <div style={{ ...S.cta, color: '#16a34a' }}>להרשמה ולמשימתון ←</div>
+        </Link>
       </div>
       <div style={S.foot}>ועדת ספורט · יקנעם מושבה</div>
     </div>
