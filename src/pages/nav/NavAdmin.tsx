@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { verifyAdmin, isAdmin, setAdmin } from '../../lib/pingpong';
-import { NAV, type NavSettings, type NavFamily } from '../../lib/nav';
+import { NAV, type NavSettings, type NavFamily, type NavPoint } from '../../lib/nav';
 import { PP, ppPage, ppWrap, ppCard, ppInput, ppLabel } from '../pingpong/theme';
 import * as XLSX from 'xlsx';
 
 const btn = (bg: string): React.CSSProperties => ({ background: bg, color: 'white', border: 'none', borderRadius: 10, padding: '9px 14px', fontSize: 13, fontWeight: 800, cursor: 'pointer' });
 const th: React.CSSProperties = { textAlign: 'right', padding: '9px 10px', fontSize: 12, color: PP.dim, fontWeight: 700, whiteSpace: 'nowrap' };
 const td: React.CSSProperties = { padding: '8px 10px', fontSize: 13, borderTop: `1px solid ${PP.line}`, whiteSpace: 'nowrap' };
-const TABS = ['נרשמים', 'הגדרות'] as const;
+const TABS = ['נרשמים', 'נקודות ניווט', 'הגדרות'] as const;
 
 export default function NavAdmin() {
   const navigate = useNavigate();
@@ -19,17 +19,33 @@ export default function NavAdmin() {
   const [tab, setTab] = useState<typeof TABS[number]>('נרשמים');
   const [settings, setSettings] = useState<NavSettings | null>(null);
   const [fams, setFams] = useState<NavFamily[]>([]);
+  const [points, setPoints] = useState<NavPoint[]>([]);
   const [search, setSearch] = useState('');
 
   async function loadAll() {
-    const [{ data: s }, { data: f }] = await Promise.all([
+    const [{ data: s }, { data: f }, { data: pts }] = await Promise.all([
       supabase.from('nav_settings').select('*').eq('id', 1).single(),
       supabase.from('nav_families').select('*').order('created_at'),
+      supabase.from('nav_points').select('*').order('sort'),
     ]);
     setSettings(s as NavSettings);
     setFams((f || []) as NavFamily[]);
+    setPoints((pts || []) as NavPoint[]);
   }
   useEffect(() => { if (authed) loadAll(); }, [authed]);
+
+  async function addPoint() {
+    await supabase.from('nav_points').insert({ name: '', hint: '', riddle: '', task: '', points: 10, sort: points.length });
+    loadAll();
+  }
+  async function patchPoint(id: string, fields: Partial<NavPoint>) {
+    await supabase.from('nav_points').update(fields).eq('id', id);
+    setPoints(ps => ps.map(p => p.id === id ? { ...p, ...fields } as NavPoint : p));
+  }
+  async function delPoint(id: string) {
+    if (!confirm('למחוק את נקודת הניווט?')) return;
+    await supabase.from('nav_points').delete().eq('id', id); loadAll();
+  }
 
   async function doLogin(e: React.FormEvent) {
     e.preventDefault(); setLoginErr('');
@@ -114,6 +130,37 @@ export default function NavAdmin() {
                   {shown.length === 0 && <tr><td colSpan={8} style={{ ...td, textAlign: 'center', color: PP.dim, padding: 30 }}>אין נרשמים עדיין 🧭</td></tr>}
                 </tbody>
               </table>
+            </div>
+          </>
+        )}
+
+        {tab === 'נקודות ניווט' && (
+          <>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: NAV.green }}>🧭 {points.length} נקודות ניווט · סה"כ {points.reduce((s, p) => s + (p.points || 0), 0)} נק'</span>
+              <button onClick={addPoint} style={{ ...btn(`linear-gradient(135deg,${NAV.lime},${NAV.green})`), marginRight: 'auto' }}>➕ הוסף נקודת ניווט</button>
+            </div>
+            <div style={{ display: 'grid', gap: 12 }}>
+              {points.map((p, i) => (
+                <div key={p.id} style={ppCard}>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+                    <span style={{ background: NAV.green, color: 'white', borderRadius: 999, width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, flexShrink: 0 }}>{i + 1}</span>
+                    <input style={{ ...ppInput, margin: 0, flex: 1 }} defaultValue={p.name} placeholder="מיקום הנקודה (לדוגמה: מגדל השמירה)" onBlur={e => patchPoint(p.id, { name: e.target.value })} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                      <input style={{ ...ppInput, margin: 0, width: 64, textAlign: 'center' }} type="number" defaultValue={p.points} title="כמה נקודות שווה" onBlur={e => patchPoint(p.id, { points: parseInt(e.target.value) || 0 })} />
+                      <span style={{ fontSize: 12, color: PP.dim }}>נק'</span>
+                    </div>
+                    <button onClick={() => delPoint(p.id)} style={{ ...btn('#7f1d1d'), flexShrink: 0 }}>🗑️</button>
+                  </div>
+                  <label style={ppLabel}>💡 רמז מילולי</label>
+                  <textarea style={{ ...ppInput, minHeight: 50 }} defaultValue={p.hint || ''} placeholder="רמז שיעזור למצוא את הנקודה" onBlur={e => patchPoint(p.id, { hint: e.target.value })} />
+                  <label style={ppLabel}>🧩 חידה</label>
+                  <textarea style={{ ...ppInput, minHeight: 50 }} defaultValue={p.riddle || ''} placeholder="החידה שבנקודה" onBlur={e => patchPoint(p.id, { riddle: e.target.value })} />
+                  <label style={ppLabel}>🎯 משימה</label>
+                  <textarea style={{ ...ppInput, minHeight: 50, marginBottom: 0 }} defaultValue={p.task || ''} placeholder="המשימה שבנקודה (תרגיל ספורטיבי / שיר וכו')" onBlur={e => patchPoint(p.id, { task: e.target.value })} />
+                </div>
+              ))}
+              {points.length === 0 && <div style={{ ...ppCard, textAlign: 'center', color: PP.dim, lineHeight: 1.7 }}><div style={{ fontSize: 32 }}>🧭</div>אין עדיין נקודות ניווט.<br />לחצי "➕ הוסף נקודת ניווט" כדי להתחיל.</div>}
             </div>
           </>
         )}
